@@ -2010,17 +2010,18 @@ bool Devsbot::widgetAPI() {
     // 1. Build the correct URL for the request.
     String devsbotWidgetAPI = getDevsbotWidgetURL() + "?cluster_id=" + devsbotAuthToken;
 
-    // // 2. Call the sendHttpRequest function to get the widget configuration.
-    // String widgetResponse = sendHttpRequest(devsbotWidgetAPI, "", "GET","application/x-www-form-urlencoded", "widgetAPI");
+    // 2. Call the sendHttpRequest function to get the widget configuration.
+    String widgetResponse = sendHttpRequest(devsbotWidgetAPI, "", "GET","application/x-www-form-urlencoded", "widgetAPI");
     
-    // // 3. Check if the response is valid. It should be a JSON array.
-    // if (widgetResponse.isEmpty() || !widgetResponse.startsWith("[")) {
-    //     DEBUG("Widget API request failed or received invalid data.");
-    //     deviceLog("Widget API response error: " + widgetResponse);
-    //     return false; // Indicate failure
+    // 3. Check if the response is valid. It should be a JSON array.
+    if (widgetResponse.isEmpty() || !widgetResponse.startsWith("[")) {
+        DEBUG("Widget API request failed or received invalid data.");
+        deviceLog("Widget API response error: " + widgetResponse);
+        return false; // Indicate failure
+    }
     // String widgetResponse = "[{\"datastream_name\":\"Digital\",\"type_name\":[1,1,1,1],\"type\":[\"heater\",\"motor\",\"machine\",\"PCount\"],\"input_method\":[\"status\",\"status\",\"status\",\"pcount\"],\"pin\":[36,39,35,34],\"pinmode\":\"INPUT\"},"
     //                         "{\"datastream_name\":\"Digital\",\"pinmode\":\"IO\",\"conf\":[{\"device_id\":\"1391\",\"slave_id\":\"1\",\"address\":[3000,3001],\"function code\":[5,5],\"baudrate\":9600}]}]";
-    String widgetResponse = "[{\"datastream_name\":\"Digital\",\"pinmode\":\"IO\",\"conf\":[{\"device_id\":\"1391\",\"slave_id\":\"1\",\"address\":[3000,3001],\"function code\":[5,5],\"baudrate\":9600}]}]";
+    //String widgetResponse = "[{\"datastream_name\":\"Digital\",\"pinmode\":\"IO\",\"conf\":[{\"device_id\":\"1391\",\"slave_id\":\"1\",\"address\":[3000,3001],\"function code\":[5,5],\"baudrate\":9600}]}]";
     // --- END OF NEW LOGIC ---
     
     DEBUG("Widget API response=> " + widgetResponse + "\n");
@@ -2075,7 +2076,7 @@ void Devsbot::widgetPinInitialize() {
         // Initialize digital inputs using the DigitalInput class
         // Pass the data we just read to the DigitalInput class
         // --- NEW: Parse and Initialize DIO Module ---
-        parseDIOConfiguration();
+        //parseDIOConfiguration();
         digitalInput.widgetPinInitialize(widgetData); // <--- Pass the string here
 
 
@@ -2606,8 +2607,8 @@ void Devsbot::devsbotStatus()
         if (digitalInput.getPulseInputCount() > 0) {
             PulseInputData* pulse = digitalInput.getPulseInput(0);
             if (pulse) {
-                currentPin = pulse->pin; // Get the pin for logging on failure
-                currentPulseCount = pulse->pulseCount; // Get the count
+                currentPin = pulse->pin;
+                currentPulseCount = pulse->pulseCount;
                 devsbotAliveData += "&pulse=" + String(currentPulseCount);
             }
         }
@@ -2618,18 +2619,70 @@ void Devsbot::devsbotStatus()
         // String statusResponse = sendHttpRequest(getDevsbotDeviceStatusURL(), devsbotAliveData, "POST","application/x-www-form-urlencoded", "devsbotStatus_Heartbeat");
         
         // --- HARDCODED RESPONSE FOR RELAY TESTING ---
-        // Toggles ON/OFF every 10 seconds based on millis()
-        String relayState = ((millis() / 10000) % 2 == 0) ? "1" : "0"; 
+        // Random relay control pattern for addresses 3000-3003
+        static int testCycle = 0;
+        String statusResponse = "";
+        String relayState = "0";
+        String controllersJson = "";
         
-        String statusResponse = "{\"status\":201, \"device_version\":\"1.0\", \"active\":1, \"config\":[0,0,0], "
-                                "\"job_status\":\"0\", \"job_id\":\"0\", "
-                                "\"relay_status\":\"" + relayState + "\", "
-                                "\"controllers\":[{\"address\":3000, \"offset\":0, \"value\":\"TestRelay\"}]}";
-                                
-        DEBUG("[TEST MODE] Using Hardcoded Status Response. Relay Target: " + relayState);
+        switch(testCycle % 8) {
+            case 0:  // Turn ON 3000 only
+                relayState = "1";
+                controllersJson = "[{\"address\":3000, \"offset\":0, \"value\":\"R1\"}]";
+                DEBUG("[TEST] Cycle 0: Turn ON address 3000");
+                break;
+                
+            case 1:  // Turn ON 3001 only
+                relayState = "1";
+                controllersJson = "[{\"address\":3001, \"offset\":0, \"value\":\"R2\"}]";
+                DEBUG("[TEST] Cycle 1: Turn ON address 3001");
+                break;
+                
+            case 2:  // Turn OFF 3000 and 3001
+                relayState = "0";
+                controllersJson = "[{\"address\":3000, \"offset\":0, \"value\":\"R1\"},{\"address\":3001, \"offset\":0, \"value\":\"R2\"}]";
+                DEBUG("[TEST] Cycle 2: Turn OFF addresses 3000, 3001");
+                break;
+                
+            case 3:  // Turn ON 3002 and 3003
+                relayState = "1";
+                controllersJson = "[{\"address\":3002, \"offset\":0, \"value\":\"R3\"},{\"address\":3003, \"offset\":0, \"value\":\"R4\"}]";
+                DEBUG("[TEST] Cycle 3: Turn ON addresses 3002, 3003");
+                break;
+                
+            case 4:  // Turn OFF all (3000-3003)
+                relayState = "0";
+                controllersJson = "[{\"address\":3000, \"offset\":0, \"value\":\"R1\"},{\"address\":3001, \"offset\":0, \"value\":\"R2\"},{\"address\":3002, \"offset\":0, \"value\":\"R3\"},{\"address\":3003, \"offset\":0, \"value\":\"R4\"}]";
+                DEBUG("[TEST] Cycle 4: Turn OFF all addresses 3000-3003");
+                break;
+                
+            case 5:  // Turn ON all (3000-3003)
+                relayState = "1";
+                controllersJson = "[{\"address\":3000, \"offset\":0, \"value\":\"R1\"},{\"address\":3001, \"offset\":0, \"value\":\"R2\"},{\"address\":3002, \"offset\":0, \"value\":\"R3\"},{\"address\":3003, \"offset\":0, \"value\":\"R4\"}]";
+                DEBUG("[TEST] Cycle 5: Turn ON all addresses 3000-3003");
+                break;
+                
+            case 6:  // Turn ON 3000 and 3002 only
+                relayState = "1";
+                controllersJson = "[{\"address\":3000, \"offset\":0, \"value\":\"R1\"},{\"address\":3002, \"offset\":0, \"value\":\"R3\"}]";
+                DEBUG("[TEST] Cycle 6: Turn ON addresses 3000, 3002");
+                break;
+                
+            case 7:  // Turn ON 3001 and 3003 only
+                relayState = "1";
+                controllersJson = "[{\"address\":3001, \"offset\":0, \"value\":\"R2\"},{\"address\":3003, \"offset\":0, \"value\":\"R4\"}]";
+                DEBUG("[TEST] Cycle 7: Turn ON addresses 3001, 3003");
+                break;
+        }
+        
+        statusResponse = "{\"status\":201, \"device_version\":\"1.0\", \"active\":1, \"config\":[0,0,0], "
+                        "\"job_status\":\"0\", \"job_id\":\"0\", "
+                        "\"relay_status\":\"" + relayState + "\", "
+                        "\"controllers\":" + controllersJson + "}";
+        
+        testCycle++;  // Increment for next call
         // ---------------------------------------------
         
-
         // 3. Check for all failure conditions
         bool sendFailed = false;
 
@@ -2650,14 +2703,12 @@ void Devsbot::devsbotStatus()
         if (statusJson != 201) 
         {
             DEBUG("Heartbeat response was not 201. Logging pulse data offline.");
-            //deviceLog("Heartbeat response status: " + String(statusJson));
             sendFailed = true;
         }
 
         // 4. Act on the failure or success
         if (sendFailed) {
             // --- FAILURE PATH ---
-            // Call the new overwrite function
             if (dBot.storeDataToSd) {
                 digitalInput.logOfflinePulseCount(currentPin, currentPulseCount);
             }
@@ -2665,11 +2716,9 @@ void Devsbot::devsbotStatus()
             // --- SUCCESS PATH ---
             DEBUG("Heartbeat send SUCCESS.");
             
-            // --- LOGIC 3 (Smart Delete) ---
-            // We successfully sent the latest pulse count, so delete any old offline log.
+            // Successfully sent, delete any old offline log
             digitalInput.clearOfflinePulseLog();
 
-            // The send was successful, so we update the job status, etc.
             devsbotFirmwareVersion = doc["device_version"].as<float>();
             SendDataToServer = doc["active"];
             
@@ -2678,54 +2727,35 @@ void Devsbot::devsbotStatus()
                 configArray[i] = jsonConfigArray[i];
             }
 
-
-            // 1. Get Server's Request
+            // Job status handling
             String newJobStr = doc["job_status"].as<String>();
             bool serverRequestedJob = (newJobStr == "1");
             int newJobId = doc["job_id"] | 0; 
 
-            // 2. Get Current Device State
             bool currentJobState = digitalInput.isJobEnabled();
             int currentJobId = digitalInput.getCurrentJobId();
 
-            // 3. Check WidgetData Validity (The condition you requested)
-            // We check if the parsing of WidgetData resulted in any actual pins.
-            // If this is false, it means WidgetData is empty or invalid ("[]").
             bool hasValidWidgetConfig = (digitalInput.getStatusInputCount() > 0 || digitalInput.getPulseInputCount() > 0);
-
-            // 4. Calculate Final Target State
-            // Job is enabled ONLY if Server wants it AND we have valid Widget Config
             bool finalTargetState = serverRequestedJob && hasValidWidgetConfig;
 
-            // 5. Apply Changes if needed
             if (finalTargetState != currentJobState || newJobId != currentJobId) 
             {
                 DEBUG("Job state/ID change detected. ServerReq: " + String(serverRequestedJob) + ", WidgetValid: " + String(hasValidWidgetConfig));
 
                 if (serverRequestedJob && !hasValidWidgetConfig) {
-                    // CASE: Server said "ON", but WidgetData is empty.
-                    // We MUST force it OFF manually. We cannot pass 'statusResponse' to 
-                    // processAliveStatusResponse because that function reads the "1" from JSON 
-                    // and would wrongly enable it.
                     digitalInput.setJobEnabled(false);
                     DEBUG("!! Job forced DISABLED: Server requested ON, but WidgetData has no pins !!");
                 } 
                 else {
-                    // CASE: Normal operation. 
-                    // Either Server=OFF, or (Server=ON and Config=Valid).
-                    // Safe to let the standard function handle parsing and NVS saving.
                     digitalInput.processAliveStatusResponse(statusResponse);
                 }
             }
 
-            // --- NEW: Handle DIO Module Controllers ---
-            // Logic: Check 'relay_status' for state (0/1) and apply to all addresses in 'controllers'
+            // --- DIO Module Controllers ---
             if (dioModule.isEnabled() && doc.containsKey("controllers")) {
                 JsonArray controllers = doc["controllers"];
                 if (controllers.size() > 0) {
                     
-                    // 1. Get the command state from the root JSON object
-                    // "relay_status": "0" -> OFF, "1" -> ON
                     String relayStatusStr = doc["relay_status"].as<String>();
                     bool commandState = (relayStatusStr == "1");
                     
@@ -2734,22 +2764,14 @@ void Devsbot::devsbotStatus()
                     for (JsonObject ctrl : controllers) {
                         uint16_t addr = ctrl["address"];
                         int offset = ctrl["offset"];
-                        
-                        // The 'value' inside controller is just a tag (e.g. "R1" or "R1,R2,R3"), ignore for logic.
-                        // Use the global 'commandState' derived from 'relay_status'.
 
                         if (offset == 0) {
                             // Single Write
                             if (dioModule.writeSingleOutput(addr, commandState)) {
-                                // Only save if write was successful
                                 saveDIOState(addr, commandState); 
                             }
                         } else if (offset > 0) {
-                            // Block Write Logic
-                            // We need to write 'commandState' to 'offset' number of consecutive coils starting from 'addr'
-                            
-                            // Create a temporary array of bools with the same state
-                            // Max reasonable offset for safety, e.g., 16
+                            // Block Write
                             if (offset > 16) offset = 16; 
                             
                             bool states[offset];
@@ -2759,7 +2781,6 @@ void Devsbot::devsbotStatus()
                             
                             DEBUG("[DIO] Block Write: " + String(offset) + " coils from addr " + String(addr));
                             if (dioModule.writeMultipleOutputs(addr, offset, states)) {
-                                // Save state for ALL addresses in the block
                                 for(int k=0; k<offset; k++) {
                                     saveDIOState(addr + k, commandState);
                                 }
@@ -2768,10 +2789,8 @@ void Devsbot::devsbotStatus()
                     }
                 }
             }
-            // -------------------------------------------
 
-
-            // Update last sent count *only on success*
+            // Update last sent count
             if (digitalInput.getPulseInputCount() > 0) {
                 PulseInputData* pulse = digitalInput.getPulseInput(0);
                 if (pulse) {
@@ -2781,11 +2800,10 @@ void Devsbot::devsbotStatus()
             
             widgetUpdate();
         }
-        // *** NEW: Trigger SD Processing after Heartbeat finishes ***
-        // This ensures it runs only when the main loop is otherwise idle.
-        // We use a separate timer tracker to avoid running it every single minute.
+        
+        // Trigger SD Processing
         static unsigned long lastSDProcessTime = 0;
-        if (dBot.storeDataToSd && (millis() - lastSDProcessTime > (180 * 1000))) { // Run every ~3 minutes
+        if (dBot.storeDataToSd && (millis() - lastSDProcessTime > (180 * 1000))) {
              if (sdCardTaskHandle != NULL) {
                  DEBUG("[Heartbeat] Triggering background SD processing task...");
                  xTaskNotifyGive(sdCardTaskHandle);
@@ -2884,286 +2902,277 @@ bool Devsbot::acknowldgeApi(uint8_t value)
 
 
 
-// *** MODIFIED meterAddressInit function ***
+// =============================================================
+// 1. UPDATED meterAddressInit (3 Objects: Master, Energy, DIO)
+// =============================================================
 bool Devsbot::meterAddressInit()
 {
-    DEBUG("\n========================================");
-    DEBUG("  START: Meter Address Init (API Fetch)  ");
-    DEBUG("========================================");
+    // Log start
+    String ts = rtcManager.isReady() ? rtcManager.getTimestamp() : String(millis());
+    Serial.println(ts + " -> " + String(millis()) + " -> ========================================");
+    Serial.println(ts + " -> " + String(millis()) + " ->   START: Meter Address Init (Hardcoded)  ");
+    Serial.println(ts + " -> " + String(millis()) + " -> ========================================");
 
-    byte addressCnt=0; // Note: This variable seems unused
+    // --- HARDCODED JSON DATA (Matches your log) ---
+    // Conf 0: Master (No pins)
+    // Conf 1: Energy Meter (V0-V4)
+    // Conf 2: DIO Module (1-4)
+    String meterAddResponse = 
+    "{\"cluster_name\":\"NTS701\",\"slave_count\":2,\"phase\":0,\"hardware_type\":\"1\",\"cluster_api_Id\":\"EXBHRuzVdL\",\"slave_id\":[1,2],\"conf\":["
+      // 1. Master Config
+      "{\"device_id\":\"1260\",\"slave_id\":\"1\",\"parity\":\"800001c\",\"baudrate\":9600},"
+      
+      // 2. Energy Meter (Slave 2, V0-V4)
+      "{\"device_id\":\"1261\",\"slave_id\":\"2\","
+      "\"address\":[4000,4002,4004,4006,4008],"
+      "\"offset\":[2,2,2,2,2],"
+      "\"datatype\":[1,1,1,1,1],"
+      "\"params\":[1,1,1,1,1],"
+      "\"pin\":[\"V0\",\"V1\",\"V2\",\"V3\",\"V4\"],"
+      "\"functioncode\":[3,3,3,3,3],"
+      "\"endianness\":[1,1,1,1,1],"
+      "\"program\":[0,0,0,0,0],"
+      "\"parity\":\"800001c\",\"baudrate\":9600},"
 
-    // Use dynamic URL
-    String meterInitAPI = getMeterAddressURL() + "?gateway_api_Id=" + String(devsbotAuthToken);
+      // 3. DIO Module (Slave 1, Pins 1-4)
+      "{\"device_id\":\"1291\",\"slave_id\":\"1\","
+      "\"address\":[3000,3001,3002,3003],"
+      "\"offset\":[0,0,0,0],"
+      "\"datatype\":[1,1,1,1],"
+      "\"params\":[1,1,1,1],"
+      "\"pin\":[\"1\",\"2\",\"3\",\"4\"],"
+      "\"functioncode\":[1,1,1,1],"
+      "\"endianness\":[1,1,1,1],"
+      "\"program\":[0,0,0,0],"
+      "\"parity\":\"800001c\",\"baudrate\":9600}"
+    "],\"status\":200}";
 
-    DEBUG("API Request: "+ meterInitAPI);
-
-    // Fetch data from server
-    String meterAddResponse = sendHttpRequest(meterInitAPI, "", "GET","application/x-www-form-urlencoded", "meterAddressInit");
-
-    // Check if the response seems valid before writing
-    if(meterAddResponse!="" && meterAddResponse.startsWith("{"))
+    if(meterAddResponse != "" && meterAddResponse.startsWith("{"))
     {
+        if (SPIFFS.exists("/meter_Address.json")) SPIFFS.remove("/meter_Address.json");
+
         File file = SPIFFS.open("/meter_Address.json", "w");
-        if (!file)
-        {
-            DEBUG("[ERROR] Failed to open /meter_Address.json for writing");
-            DEBUG("========================================");
-            return 0; // Return failure
-        }
+        if (!file) return 0;
+        
         file.print(meterAddResponse);
-        file.close(); // Close the file first
-
-        // *** ADDED DELAY ***
-        // Add a small delay to allow SPIFFS write operation to complete
+        file.close(); 
         delay(100);
-
-        DEBUG("Successfully fetched and saved meter_Address.json");
-        DEBUG("========================================");
-        return 1; // Return success
+        return 1;
     }
-    else
-    {
-        // sendHttpRequest already logs the failure details (like 500 error)
-        DEBUG("[ERROR] Failed to fetch meter address data or received invalid response.");
-        // Log the actual invalid response if needed for debugging
-        // DEBUG("Invalid Response: " + meterAddResponse);
-        DEBUG("========================================");
-        return 0; // Return failure
-    }
+    return 0; 
 }
 
-
-
-// *** MODIFIED meterAddressData function ***
+// =============================================================
+// 2. UPDATED meterAddressData (Neat Table Printing)
+// =============================================================
 void Devsbot::meterAddressData()
 {
-    DEBUG("\n========================================");
-    DEBUG("  START: Meter Address Configuration  ");
-    DEBUG("========================================");
+    // Helper for simple log without timestamp prefix
+    auto log = [](String msg) {
+        Serial.println(msg);
+    };
 
-    String addressData=""; // Initialize string
+    if (!SPIFFS.exists("/meter_Address.json")) return;
+
     File file = SPIFFS.open("/meter_Address.json", "r");
+    if (!file) return;
 
-    // *** ADDED FILE OPEN CHECK ***
-    if (!file)
-    {
-        DEBUG("[ERROR] Failed to open /meter_Address.json for reading");
-        DEBUG("========================================");
-        // Log to server if connected
-        if(!notConnetedtoNetwork)
-            deviceLog("Failed to open meter_Address file for reading");
-        return; // Exit the function
-    }
+    String addressData = file.readString();
+    file.close(); 
 
-    // *** MODIFIED FILE READING METHOD ***
-    // Read the entire file content instead of just until newline
-    addressData = file.readString();
-    file.close(); // Close the file immediately after reading
+    if (addressData.isEmpty()) return;
 
-    // *** ADDED EMPTY CHECK ***
-    if (addressData.isEmpty()) {
-        DEBUG("[ERROR] Read empty data from /meter_Address.json!");
-        DEBUG("========================================");
-         if(!notConnetedtoNetwork)
-            deviceLog("Read empty data from meter_Address file");
-        return; // Exit the function
-    }
+    log("Raw JSON: " + addressData);
+    Serial.println(""); // Empty line
 
-
-    DEBUG("Raw JSON: " + addressData);
-
-    DynamicJsonDocument doc(2048); // Increased size slightly just in case
+    DynamicJsonDocument doc(4096); 
     DeserializationError error = deserializeJson(doc, addressData);
 
-    if (error)
-    {
-        // *** ADDED SPECIFIC ERROR LOGGING ***
-        DEBUG("[ERROR] Failed to parse JSON: " + String(error.c_str()));
-        DEBUG("========================================");
-        if(!notConnetedtoNetwork)
-            deviceLog("deserializeJson() failed in meterAddressData: " + String(error.c_str()));
-        return; // Exit the function on parsing error
+    if (error) {
+        log("[ERROR] JSON Parse Failed: " + String(error.c_str()));
+        return; 
     }
 
-    // --- JSON Parsing Logic (remains the same as your correct version) ---
-    int statusMtrAdd = doc["status"].as<int>();
-    if(statusMtrAdd != 200)
-    {
-        DEBUG("[WARN] Server returned status " + String(statusMtrAdd) + ", not 200.");
-        // Continue processing if file exists, but log the warning.
-    }
-
-    // --- Summary Section ---
-    DEBUG("\n[ Summary ]");
+    // --- Summary ---
+    log("[ Summary ]");
     JsonArray jsonslaveid = doc["slave_id"];
     numSlave = jsonslaveid.size();
-    Serial.printf("Total Slaves: %d\n", numSlave);
-    // Ensure not writing past array bounds
-    for (uint8_t i = 0; i < numSlave && i < (sizeof(slaveIdArray)/sizeof(slaveIdArray[0])); i++)
-    {
-        slaveIdArray[i] = jsonslaveid[i];
-        Serial.printf("  - Slave ID[%d]: %d\n", i, slaveIdArray[i]);
+    log("Total Slaves: " + String(numSlave));
+    for (uint8_t i = 0; i < numSlave && i < 32; i++) {
+        log("   - Slave ID[" + String(i) + "]: " + String(slaveIdArray[i]));
     }
+    Serial.println("");
 
-    // --- Configuration Objects Section ---
+    // --- Iterate Config ---
     JsonArray conf = doc["conf"];
-    int i;
-    byte objIndex=0;
+    byte mtrParamIndex = 0; 
+    int objCount = 0;
 
     for (JsonObject item : conf)
     {
-        // Limit objIndex to prevent writing past mtrparam bounds
-        if (objIndex >= (sizeof(mtrparam)/sizeof(mtrparam[0]))) {
-            DEBUG("[ERROR] More configuration objects in JSON than mtrparam array size allows. Skipping rest.");
-            break;
-        }
-
-        Serial.printf("\n---[ Parsing Config Object %d ]---\n", objIndex);
-
-        // RS485 Config
-        energy.baudRate=item["baudrate"].as<unsigned long>();
-        const char *tempch=item["parity"];
-        if(tempch!=NULL)
-        {
-            energy.parityStopbit=strtoul(tempch,NULL,16);
-            Serial.printf("RS485 Config : Baud=%-6lu | Parity/Stop=0x%X\n", energy.baudRate, energy.parityStopbit);
-            if(objIndex==0) // Call only once
-            {
-                energy.serialInit();
-            }
-        } else {
-             DEBUG("[WARN] Parity field missing or null in config object " + String(objIndex));
-        }
-
-
-        // --- Get Arrays ---
-        JsonArray mtrAdd    = item["address"];
-        JsonArray regLen    = item["offset"];
-        JsonArray pins      = item["pin"];
-        JsonArray type      = item["datatype"];
-        JsonArray rybVal    = item["params"];
-        JsonArray typeOfReg = item["holding_register"];
-        JsonArray endianess = item["endianness"];
-        JsonArray arrProgram= item["program"];
-
-        // Check if arrays exist and have sizes before accessing
-        if (!mtrAdd || !regLen || !pins || !type || !rybVal || !typeOfReg || !endianess || !arrProgram) {
-            DEBUG("[ERROR] One or more required arrays are missing in config object " + String(objIndex) + ". Skipping this object.");
-            objIndex++; // Increment index even if skipping
+        // Check for 'pin' array
+        if (!item.containsKey("pin")) {
+            log("[Parser] Skipping Object " + String(objCount) + ": No 'pin' array (Master Config).");
+            objCount++;
             continue;
         }
 
-        // Check for size mismatches that would cause crashes
-        size_t expectedRegSize = mtrAdd.size();
-        if (regLen.size() != expectedRegSize || type.size() != expectedRegSize ||
-            typeOfReg.size() != expectedRegSize || endianess.size() != expectedRegSize ||
-            arrProgram.size() != expectedRegSize) {
-             DEBUG("[ERROR] Array size mismatch for register data in config object " + String(objIndex) + ". Skipping this object.");
-             objIndex++;
-             continue;
-        }
-        size_t expectedPinSize = pins.size();
-         if (rybVal.size() != expectedPinSize) {
-             DEBUG("[ERROR] Array size mismatch for pin data (pins vs params) in config object " + String(objIndex) + ". Skipping this object.");
-             objIndex++;
-             continue;
-         }
+        JsonArray pins = item["pin"];
+        if (pins.size() == 0) continue;
 
-
-        mtrparam[objIndex].size = expectedRegSize;
-        mtrparam[objIndex].sizevPins = expectedPinSize;
-
-        // --- Data Types Table ---
-        if (mtrparam[objIndex].size > 0) {
-            Serial.println("  [Data Types]");
-            Serial.println("  | Idx | Value |");
-            Serial.println("  |-----|-------|");
-             // Limit loop to array bounds
-            for(i=0; i < mtrparam[objIndex].size && i < (sizeof(mtrparam[objIndex].dataType)/sizeof(mtrparam[objIndex].dataType[0])); i++)
-            {
-                mtrparam[objIndex].dataType[i] = type[i];
-                Serial.printf("  | %-3d | %-5d |\n", i, mtrparam[objIndex].dataType[i]);
+        String firstPin = pins[0].as<String>();
+        log("---[ Parsing Config Object " + String(objCount) + " ]---");
+        
+        // =========================================================
+        // CASE A: ENERGY METER (Pin starts with 'V')
+        // =========================================================
+        if (firstPin.startsWith("V")) 
+        {
+            if (mtrParamIndex >= 12) {
+                log("[Error] Max meters reached!");
+                continue;
             }
-        } else {
-            Serial.println("  [Data Types]: None");
-        }
 
-        // --- Register Address Table ---
-        if (mtrparam[objIndex].size > 0) {
-            Serial.println("\n  [Register Mappings]");
-            Serial.println("  | Idx | Addr  | Len | Type | Endian | Op |");
-            Serial.println("  |-----|-------|-----|------|--------|----|");
-            // Limit loop to array bounds
-            for (i = 0; i < mtrparam[objIndex].size && i < (sizeof(mtrparam[objIndex].regAddr)/sizeof(mtrparam[objIndex].regAddr[0])); i++)
-            {
-                mtrparam[objIndex].noRegToRead[i] = regLen[i];
-                mtrparam[objIndex].regAddr[i]     = mtrAdd[i];
-                mtrparam[objIndex].regType[i]     = typeOfReg[i];
-                mtrparam[objIndex].endian[i]      = endianess[i];
-                mtrparam[objIndex].operation[i]   = arrProgram[i];
+            // RS485 Config
+            energy.baudRate = item["baudrate"].as<unsigned long>();
+            String parityStr = item["parity"].as<String>();
+            
+            log("Type: ENERGY METER | Baud: " + String(energy.baudRate) + " | Parity: " + parityStr);
+            Serial.println("");
 
-                Serial.printf("  | %-3d | %-5d | %-3d | %-4d | %-6d | %-2d |\n",
-                              i, mtrparam[objIndex].regAddr[i], mtrparam[objIndex].noRegToRead[i],
-                              mtrparam[objIndex].regType[i], mtrparam[objIndex].endian[i],
-                              mtrparam[objIndex].operation[i]);
+            if (!parityStr.isEmpty()) {
+                energy.parityStopbit = strtoul(parityStr.c_str(), NULL, 16);
+                if (mtrParamIndex == 0) energy.serialInit(); 
             }
-        } else {
-            Serial.println("\n  [Register Mappings]: None");
-        }
 
-        // --- Virtual Pin Table ---
-        if (mtrparam[objIndex].sizevPins > 0) {
-            Serial.println("\n  [Virtual Pin Mappings]");
-            Serial.println("  | Idx | vPin Name  | Params |");
-            Serial.println("  |-----|------------|--------|");
-             // Limit loop to array bounds
-            for (i = 0; i < mtrparam[objIndex].sizevPins && i < (sizeof(mtrparam[objIndex].vPins)/sizeof(mtrparam[objIndex].vPins[0])); i++)
-            {
-                const char* ptrpin = pins[i];
-                // Free previous string if re-parsing to avoid memory leak
-                if (mtrparam[objIndex].vPins[i] != NULL) {
-                     free(mtrparam[objIndex].vPins[i]);
+            // Parse Arrays
+            JsonArray mtrAdd = item["address"];
+            JsonArray regLen = item["offset"];
+            JsonArray type   = item["datatype"];
+            JsonArray rybVal = item["params"];
+            JsonArray typeReg= item["functioncode"];
+            if (typeReg.isNull() && item.containsKey("holding_register")) typeReg = item["holding_register"];
+            JsonArray endian = item["endianness"];
+            JsonArray prog   = item["program"];
+
+            mtrparam[mtrParamIndex].size = mtrAdd.size();
+            mtrparam[mtrParamIndex].sizevPins = pins.size();
+
+            // --- NEAT TABLE: Register Mappings ---
+            log("   [Register Mappings]");
+            log("   | Idx | Addr  | Len | Type | Endian | Op |");
+            log("   |-----|-------|-----|------|--------|----|");
+
+            for (int k = 0; k < mtrparam[mtrParamIndex].size && k < 100; k++) {
+                mtrparam[mtrParamIndex].regAddr[k]     = mtrAdd[k];
+                mtrparam[mtrParamIndex].noRegToRead[k] = regLen[k];
+                mtrparam[mtrParamIndex].dataType[k]    = type[k];
+                mtrparam[mtrParamIndex].regType[k]     = typeReg[k]; 
+                mtrparam[mtrParamIndex].endian[k]      = endian[k];
+                mtrparam[mtrParamIndex].operation[k]   = prog[k];
+
+                char buf[128];
+                sprintf(buf, "   | %-3d | %-5d | %-3d | %-4d | %-6d | %-2d |", 
+                        k, 
+                        mtrparam[mtrParamIndex].regAddr[k], 
+                        mtrparam[mtrParamIndex].noRegToRead[k],
+                        mtrparam[mtrParamIndex].regType[k],
+                        mtrparam[mtrParamIndex].endian[k],
+                        mtrparam[mtrParamIndex].operation[k]);
+                log(buf);
+            }
+            Serial.println("");
+
+            // --- NEAT TABLE: Pin Mappings ---
+            log("   [Virtual Pin Mappings]");
+            log("   | Idx | vPin Name  | Params |");
+            log("   |-----|------------|--------|");
+
+            for (int k = 0; k < mtrparam[mtrParamIndex].sizevPins && k < 100; k++) {
+                const char* ptrpin = pins[k];
+                if (mtrparam[mtrParamIndex].vPins[k] != NULL) free(mtrparam[mtrParamIndex].vPins[k]);
+                mtrparam[mtrParamIndex].vPins[k] = (ptrpin != NULL) ? strdup(ptrpin) : NULL;
+                mtrparam[mtrParamIndex].noParam[k] = rybVal[k];
+
+                char buf[128];
+                sprintf(buf, "   | %-3d | %-10s | %-6d |", 
+                        k, 
+                        (mtrparam[mtrParamIndex].vPins[k] ? mtrparam[mtrParamIndex].vPins[k] : "NULL"), 
+                        mtrparam[mtrParamIndex].noParam[k]);
+                log(buf);
+            }
+            Serial.println("");
+            mtrParamIndex++;
+        }
+        // =========================================================
+        // CASE B: DIO MODULE (Pin is a Number)
+        // =========================================================
+        else 
+        {
+            DIO_Module::Config dioConfig;
+            dioConfig.enabled = true;
+            
+            if (item["slave_id"].is<String>()) dioConfig.slaveId = item["slave_id"].as<String>().toInt();
+            else dioConfig.slaveId = item["slave_id"].as<uint8_t>();
+            
+            dioConfig.baudRate = item["baudrate"].as<uint32_t>();
+            String parityStr = item["parity"].as<String>();
+            
+            char headBuf[128];
+            sprintf(headBuf, "Type: DIO MODULE   | Baud: %lu | Slave: %d", dioConfig.baudRate, dioConfig.slaveId);
+            log(headBuf);
+            
+            // --- NEAT PRINT: DIO Config ---
+            log("   [Configuration]");
+            log("   | Pin ID     | " + firstPin);
+            log("   | Parity     | " + parityStr);
+            
+            JsonArray dioAdd = item["address"];
+            JsonArray dioFunc = item["functioncode"]; 
+            
+            if (dioAdd.size() > 0) {
+                log("   | Base Addr  | " + String(dioAdd[0].as<int>()));
+            }
+            if (dioFunc.size() > 0) {
+                log("   | Func Code  | " + String(dioFunc[0].as<int>()));
+            }
+
+            // --- NEW: Print ALL DIO Addresses ---
+            if (dioAdd.size() > 0) {
+                log("   [DIO Addresses]");
+                log("   | Idx | Address |");
+                log("   |-----|---------|");
+                for (int k = 0; k < dioAdd.size(); k++) {
+                    char buf[64];
+                    sprintf(buf, "   | %-3d | %-7d |", k, dioAdd[k].as<int>());
+                    log(buf);
                 }
-                mtrparam[objIndex].vPins[i] = (ptrpin != NULL) ? strdup(ptrpin) : NULL; // Handle null pins
-                mtrparam[objIndex].noParam[i]  = rybVal[i];
-
-                Serial.printf("  | %-3d | %-10s | %-6d |\n",
-                              i, (mtrparam[objIndex].vPins[i] ? mtrparam[objIndex].vPins[i] : "NULL"), mtrparam[objIndex].noParam[i]);
+                Serial.println("");
             }
-        } else {
-            Serial.println("\n  [Virtual Pin Mappings]: None");
+            
+            dioConfig.config = SERIAL_8N1; 
+            dioConfig.rxPin = -1; 
+            dioConfig.txPin = -1;
+
+            log("   -> Initializing DIO Module...");
+            dioModule.begin(dioConfig);
+            
+            // This function call produces its own logs (Restoring state, Writing Output, etc.)
+            loadAndApplyDIOState();
+            Serial.println("");
         }
-
-        objIndex++; // Increment after successful processing
-    } // End loop through conf objects
-
-    // Log success if parsing happened without critical errors
-    if(!notConnetedtoNetwork)
-        //deviceLog("meterAddrdata config parsed successfully status key: " + String(statusMtrAdd));
-
-    // --- QC Testing Section (remains the same) ---
-    if(SPIFFS.exists("/meter_Address.json")) {
-        // Re-open and read for QC parsing (could optimize by passing 'doc' if needed)
-        File qcFile = SPIFFS.open("/meter_Address.json", "r");
-        if (qcFile) {
-            String qcAddressData = qcFile.readString();
-            qcFile.close();
-            // Parse the configuration for QC testing
-            parseMeterConfiguration();
-            // Initialize RS485 configuration (this will print its own QC message)
-            initializeRS485Config();
-        } else {
-             DEBUG("[QC WARN] Could not re-open meter_Address.json for QC parsing.");
-        }
-    } else {
-         DEBUG("[QC WARN] meter_Address.json not found for QC parsing.");
+        objCount++;
     }
-    // --- End QC Section ---
 
-    DEBUG("========================================");
-    DEBUG("   END: Meter Address Configuration   ");
-    DEBUG("========================================");
+    if (mtrParamIndex == 0) {
+        energy.readDataFlag = 0;
+    } else {
+        log("Configured " + String(mtrParamIndex) + " Energy Meters.");
+    }
+
+    log("========================================");
+    log("   END: Meter/DIO Parsing   ");
+    log("========================================");
 }
 
 
